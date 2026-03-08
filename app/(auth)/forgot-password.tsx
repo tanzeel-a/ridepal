@@ -56,11 +56,11 @@ export default function ForgotPasswordScreen() {
         </Link>
 
         <Text style={styles.title}>RESET_PWD</Text>
-        <Text style={styles.coordLabel}>// password.reset(email)</Text>
+        <Text style={styles.coordLabel}>{'// password.reset(email)'}</Text>
 
         <View style={styles.card}>
           <Text style={styles.cardDesc}>
-            Enter your email and we'll send a reset link.
+            {'Enter your email and we\'ll send a reset link.'}
           </Text>
 
           <Text style={styles.label}>EMAIL</Text>

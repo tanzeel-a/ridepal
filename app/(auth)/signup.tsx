@@ -71,7 +71,7 @@ export default function SignUpScreen() {
         >
           <View style={styles.header}>
             <Text style={styles.title}>REGISTER</Text>
-            <Text style={styles.coordLabel}>// new_user.init()</Text>
+            <Text style={styles.coordLabel}>{'// new_user.init()</Text>
           </View>
 
           <View style={styles.card}>

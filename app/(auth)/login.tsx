@@ -50,7 +50,7 @@ export default function LoginScreen() {
               <Text style={styles.logoText}>RP</Text>
             </View>
             <Text style={styles.title}>RIDEPAL</Text>
-            <Text style={styles.coordLabel}>// fare-splitting utility v2.0</Text>
+            <Text style={styles.coordLabel}>{'// fare-splitting utility v2.0'}</Text>
           </View>
 
           {/* Card */}

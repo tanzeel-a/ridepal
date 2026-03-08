@@ -135,7 +135,7 @@ export default function HomeScreen() {
     fetchNearbyUsers();
 
     return () => {
-      channel.unsubscribe();
+      void channel.unsubscribe();
     };
   }, []);
 
@@ -163,7 +163,7 @@ export default function HomeScreen() {
       )
       .subscribe();
 
-    return () => channel.unsubscribe();
+    return () => void channel.unsubscribe();
   }, [user]);
 
   const fetchNearbyUsers = useCallback(async () => {
