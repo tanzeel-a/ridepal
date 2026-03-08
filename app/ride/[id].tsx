@@ -57,7 +57,7 @@ export default function RideDetailScreen() {
     return (
       <View style={styles.notFound}>
         <Text style={styles.notFoundText}>Ride not found</Text>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backFallback}>
+        <TouchableOpacity onPress={() => { try { router.back(); } catch { /* nav guard */ } }} style={styles.backFallback}>
           <Text style={styles.backFallbackText}>← Go Back</Text>
         </TouchableOpacity>
       </View>
@@ -87,7 +87,7 @@ export default function RideDetailScreen() {
         {/* Back button over map */}
         <TouchableOpacity
           style={[styles.backBtn, { top: insets.top + 12 }]}
-          onPress={() => router.back()}
+          onPress={() => { try { router.back(); } catch { /* nav guard */ } }}
         >
           <Ionicons name="arrow-back" size={20} color={Colors.heading} />
         </TouchableOpacity>

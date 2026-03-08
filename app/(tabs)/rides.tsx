@@ -187,7 +187,7 @@ export default function RidesScreen() {
               ride={ride}
               onPress={() => {
                 if (Platform.OS !== 'web') Haptics.selectionAsync();
-                router.push(`/ride/${ride.id}`);
+                try { router.push(`/ride/${ride.id}`); } catch { /* nav guard */ }
               }}
             />
           ))

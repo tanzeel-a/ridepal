@@ -48,7 +48,7 @@ export default function MyRidesScreen() {
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <View style={styles.headerRow}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => { try { router.back(); } catch { /* nav guard */ } }}>
             <Ionicons name="arrow-back" size={20} color={Colors.heading} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>My Rides</Text>
@@ -105,11 +105,13 @@ export default function MyRidesScreen() {
             <TouchableOpacity
               style={styles.emptyBtn}
               onPress={() => {
-                if (activeTab === 'upcoming') {
-                  router.push('/(tabs)/rides');
-                } else {
-                  router.push('/(tabs)/offer');
-                }
+                try {
+                  if (activeTab === 'upcoming') {
+                    router.push('/(tabs)/rides');
+                  } else {
+                    router.push('/(tabs)/offer');
+                  }
+                } catch { /* nav guard */ }
               }}
             >
               <Ionicons
@@ -159,7 +161,7 @@ export default function MyRidesScreen() {
               <RideCard
                 key={ride.id}
                 ride={ride}
-                onPress={() => router.push(`/ride/${ride.id}`)}
+                onPress={() => { try { router.push(`/ride/${ride.id}`); } catch { /* nav guard */ } }}
               />
             ))}
           </>

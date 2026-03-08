@@ -10,7 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { setOnboardingSeen } from '@/constants/storage';
@@ -49,6 +49,7 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [completed, setCompleted] = useState(false);
 
   const goNext = () => {
     if (Platform.OS !== 'web') {
@@ -67,8 +68,15 @@ export default function OnboardingScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
     await setOnboardingSeen();
-    router.replace('/(tabs)/home');
+    // Use declarative Redirect instead of router.replace() to prevent
+    // 'state.stale' navigation error when the navigator state is not fully resolved.
+    setCompleted(true);
   };
+
+  // Declarative redirect after onboarding is complete
+  if (completed) {
+    return <Redirect href="/(tabs)/home" />;
+  }
 
   const handleScroll = (e: any) => {
     const idx = Math.round(e.nativeEvent.contentOffset.x / width);

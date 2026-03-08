@@ -259,7 +259,7 @@ export default function OfferScreen() {
             setSubmitted(false);
             setForm(DEFAULT_FORM);
             setStep(1);
-            router.push('/(tabs)/rides');
+            try { router.push('/(tabs)/rides'); } catch { /* nav guard */ }
           }}
         >
           <Text style={styles.doneBtnText}>View All Rides</Text>
@@ -270,7 +270,7 @@ export default function OfferScreen() {
             setSubmitted(false);
             setForm(DEFAULT_FORM);
             setStep(1);
-            router.push('/my-rides');
+            try { router.push('/my-rides'); } catch { /* nav guard */ }
           }}
         >
           <Text style={styles.myRidesBtnText}>Go to My Rides</Text>

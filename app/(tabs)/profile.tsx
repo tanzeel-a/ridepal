@@ -221,7 +221,7 @@ export default function ProfileScreen() {
         <View style={styles.actionsSection}>
           <Text style={styles.sectionLabel}>QUICK_ACTIONS</Text>
           <View style={styles.actionList}>
-            <TouchableOpacity style={styles.actionRow} onPress={() => router.push('/my-rides')}>
+            <TouchableOpacity style={styles.actionRow} onPress={() => { try { router.push('/my-rides'); } catch { /* nav guard */ } }}>
               <View style={[styles.actionIcon, { backgroundColor: Colors.primaryLight }]}>
                 <Ionicons name="calendar-outline" size={18} color={Colors.primary} />
               </View>
@@ -229,7 +229,7 @@ export default function ProfileScreen() {
               <Ionicons name="chevron-forward" size={14} color={Colors.muted} />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionRow} onPress={() => router.push('/(tabs)/home')}>
+            <TouchableOpacity style={styles.actionRow} onPress={() => { try { router.push('/(tabs)/home'); } catch { /* nav guard */ } }}>
               <View style={[styles.actionIcon, { backgroundColor: Colors.accentLight }]}>
                 <Ionicons name="radio-outline" size={18} color={Colors.accent} />
               </View>
@@ -237,7 +237,7 @@ export default function ProfileScreen() {
               <Ionicons name="chevron-forward" size={14} color={Colors.muted} />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionRow} onPress={() => router.push('/(tabs)/planner')}>
+            <TouchableOpacity style={styles.actionRow} onPress={() => { try { router.push('/(tabs)/planner'); } catch { /* nav guard */ } }}>
               <View style={[styles.actionIcon, { backgroundColor: '#EEF' }]}>
                 <Ionicons name="sparkles-outline" size={18} color="#6666FF" />
               </View>

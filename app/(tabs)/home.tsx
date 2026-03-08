@@ -10,7 +10,6 @@ import {
   Animated,
   Alert,
 } from 'react-native';
-import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +23,17 @@ import MatchIDModal from '@/components/MatchIDModal';
 import PaywallModal from '@/components/PaywallModal';
 import { generateText } from '@fastshot/ai';
 import { adapty } from 'react-native-adapty';
+
+// Conditionally import WebView to prevent Error #130 on web platform
+// where the module may not resolve correctly during rapid navigation.
+let WebViewComponent: React.ComponentType<any> | null = null;
+if (Platform.OS !== 'web') {
+  try {
+    WebViewComponent = require('react-native-webview').WebView;
+  } catch {
+    // WebView not available — will use fallback
+  }
+}
 
 // Mock GPS (NYC area – in real app use expo-location)
 const MOCK_LAT = 40.7282;
@@ -189,7 +199,11 @@ export default function HomeScreen() {
       return;
     }
     if (!user) {
-      router.push('/(auth)/login');
+      try {
+        router.push('/(auth)/login');
+      } catch {
+        // Ignore navigation errors if navigator is not ready
+      }
       return;
     }
 
@@ -377,7 +391,7 @@ export default function HomeScreen() {
             </View>
             <TouchableOpacity
               style={styles.profileBtn}
-              onPress={() => router.push('/(tabs)/profile')}
+              onPress={() => { try { router.push('/(tabs)/profile'); } catch { /* nav guard */ } }}
             >
               <Text style={styles.profileInitial}>{displayName[0]?.toUpperCase() ?? '?'}</Text>
             </TouchableOpacity>
@@ -515,7 +529,7 @@ export default function HomeScreen() {
         <View style={styles.quickNav}>
           <TouchableOpacity
             style={styles.quickItem}
-            onPress={() => router.push('/(tabs)/planner')}
+            onPress={() => { try { router.push('/(tabs)/planner'); } catch { /* nav guard */ } }}
           >
             <View style={[styles.quickIcon, { backgroundColor: Colors.primaryLight }]}>
               <Ionicons name="sparkles-outline" size={20} color={Colors.primary} />
@@ -525,7 +539,7 @@ export default function HomeScreen() {
 
           <TouchableOpacity
             style={styles.quickItem}
-            onPress={() => router.push('/my-rides')}
+            onPress={() => { try { router.push('/my-rides'); } catch { /* nav guard */ } }}
           >
             <View style={[styles.quickIcon, { backgroundColor: Colors.accentLight }]}>
               <Ionicons name="calendar-outline" size={20} color={Colors.accent} />
@@ -535,7 +549,7 @@ export default function HomeScreen() {
 
           <TouchableOpacity
             style={styles.quickItem}
-            onPress={() => router.push('/(tabs)/rides')}
+            onPress={() => { try { router.push('/(tabs)/rides'); } catch { /* nav guard */ } }}
           >
             <View style={[styles.quickIcon, { backgroundColor: Colors.warningLight }]}>
               <Ionicons name="car-outline" size={20} color={Colors.warning} />
@@ -603,6 +617,25 @@ function CartesianMapView({
   match: Match | null;
   broadcasting: boolean;
 }) {
+  // Fallback for web platform or when WebView is not available
+  if (!WebViewComponent) {
+    return (
+      <View style={[styles.mapView, styles.mapFallback]}>
+        <View style={styles.mapFallbackContent}>
+          <Ionicons name="map-outline" size={32} color={Colors.muted} />
+          <Text style={styles.mapFallbackCoord}>
+            {lat.toFixed(4)}°N, {lng.toFixed(4)}°E
+          </Text>
+          {nearbyUsers.length > 0 && (
+            <Text style={styles.mapFallbackSignals}>
+              {nearbyUsers.length} signal{nearbyUsers.length !== 1 ? 's' : ''} nearby
+            </Text>
+          )}
+        </View>
+      </View>
+    );
+  }
+
   const markersJs = nearbyUsers
     .map(
       (u) =>
@@ -654,7 +687,7 @@ function CartesianMapView({
 </html>`;
 
   return (
-    <WebView
+    <WebViewComponent
       source={{ html }}
       style={styles.mapView}
       scrollEnabled={false}
@@ -786,6 +819,28 @@ const styles = StyleSheet.create({
   mapView: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  mapFallback: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 0,
+  },
+  mapFallbackContent: {
+    alignItems: 'center',
+    gap: 8,
+  },
+  mapFallbackCoord: {
+    fontFamily: MonoFont,
+    fontSize: FontSize.xs,
+    color: Colors.coordText,
+    letterSpacing: 1,
+  },
+  mapFallbackSignals: {
+    fontFamily: MonoFont,
+    fontSize: FontSize.xs,
+    color: Colors.accent,
+    fontWeight: '700',
+    letterSpacing: 1,
   },
   radarOverlay: {
     ...StyleSheet.absoluteFillObject,
