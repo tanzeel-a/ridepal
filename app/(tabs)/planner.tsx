@@ -15,15 +15,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useTextGeneration } from '@fastshot/ai';
-import { Colors, BorderRadius, FontSize, Spacing, Shadows } from '@/constants/theme';
+import { Colors, BorderRadius, FontSize, Spacing, Shadows, MonoFont } from '@/constants/theme';
 import { ChatMessage } from '@/constants/types';
 import { getChatHistory, saveChatHistory, clearChatHistory } from '@/constants/storage';
 import { QUICK_SUGGESTIONS } from '@/constants/mockData';
+import CartesianBackground from '@/components/CartesianBackground';
 
-const SYSTEM_CONTEXT = `You are Ridepal's AI Travel Planner, a helpful assistant specializing in carpooling and commuting.
-Help users with: calculating optimal departure times, suggesting convenient meeting points, estimating ride costs,
-finding eco-friendly routes, splitting fares, and general carpooling tips.
-Be concise, friendly, and practical. Format responses clearly with key info highlighted.`;
+const SYSTEM_CONTEXT = `You are Ridepal's AI Travel Planner, a helpful assistant specializing in fare-splitting and peer-matching for rides.
+Help users with: calculating optimal departure times, suggesting safe meeting points (e.g. "Metro Gate 2", bus stops, landmarks),
+estimating fare splits based on local rates (India: ~₹12/km base ₹30; International: ~$1.50/km base $3),
+finding eco-friendly routes, and peer-to-peer ride matching tips.
+Be concise and practical. Use monospaced formatting for prices and coordinates.`;
 
 export default function PlannerScreen() {
   const insets = useSafeAreaInsets();
@@ -136,6 +138,7 @@ export default function PlannerScreen() {
       keyboardVerticalOffset={0}
     >
       <StatusBar barStyle="dark-content" />
+      <CartesianBackground />
 
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
@@ -144,10 +147,10 @@ export default function PlannerScreen() {
             <Ionicons name="sparkles" size={20} color={Colors.white} />
           </View>
           <View>
-            <Text style={styles.headerTitle}>AI Travel Planner</Text>
+            <Text style={styles.headerTitle}>AI_PLANNER</Text>
             <View style={styles.onlineRow}>
               <View style={styles.onlineDot} />
-              <Text style={styles.onlineText}>Powered by Newell AI</Text>
+              <Text style={styles.onlineText}>newell.ai // fare-split engine</Text>
             </View>
           </View>
         </View>
@@ -279,7 +282,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.md,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
     ...Shadows.card,
@@ -292,15 +295,17 @@ const styles = StyleSheet.create({
   aiAvatar: {
     width: 42,
     height: 42,
-    borderRadius: 21,
+    borderRadius: 10,
     backgroundColor: Colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
   headerTitle: {
+    fontFamily: MonoFont,
     fontSize: FontSize.lg,
     fontWeight: '700',
     color: Colors.heading,
+    letterSpacing: 1,
   },
   onlineRow: {
     flexDirection: 'row',
@@ -312,12 +317,12 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: Colors.success,
+    backgroundColor: Colors.accent,
   },
   onlineText: {
+    fontFamily: MonoFont,
     fontSize: FontSize.xs,
-    color: Colors.body,
-    fontWeight: '500',
+    color: Colors.muted,
   },
   clearBtn: {
     width: 38,
@@ -375,8 +380,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   bubbleText: {
-    fontSize: FontSize.md,
-    lineHeight: 22,
+    fontFamily: MonoFont,
+    fontSize: FontSize.sm,
+    lineHeight: 20,
   },
   userBubbleText: {
     color: Colors.white,

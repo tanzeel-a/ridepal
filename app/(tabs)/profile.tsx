@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,613 +9,556 @@ import {
   StatusBar,
   Modal,
   Platform,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { Colors, BorderRadius, FontSize, Spacing, Shadows } from '@/constants/theme';
-import { useApp } from '@/contexts/AppContext';
-import { saveFeedback } from '@/constants/storage';
-import { Feedback } from '@/constants/types';
-import { FEEDBACK_CATEGORIES } from '@/constants/mockData';
-
-function StatCard({ icon, value, label, color }: any) {
-  return (
-    <View style={statStyles.card}>
-      <View style={[statStyles.icon, { backgroundColor: color + '20' }]}>
-        <Ionicons name={icon} size={20} color={color} />
-      </View>
-      <Text style={statStyles.value}>{value}</Text>
-      <Text style={statStyles.label}>{label}</Text>
-    </View>
-  );
-}
-
-const statStyles = StyleSheet.create({
-  card: {
-    flex: 1,
-    alignItems: 'center',
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    ...Shadows.card,
-    gap: 4,
-  },
-  icon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 2,
-  },
-  value: {
-    fontSize: FontSize.xl,
-    fontWeight: '800',
-    color: Colors.heading,
-  },
-  label: {
-    fontSize: FontSize.xs,
-    color: Colors.body,
-    textAlign: 'center',
-    fontWeight: '500',
-  },
-});
+import { useAuth } from '@fastshot/auth';
+import { Colors, BorderRadius, FontSize, Spacing, Shadows, MonoFont } from '@/constants/theme';
+import { supabase } from '@/lib/supabase';
+import CartesianBackground from '@/components/CartesianBackground';
+import PaywallModal from '@/components/PaywallModal';
+import { adapty } from 'react-native-adapty';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, updateUser } = useApp();
+  const { user, signOut, isAuthenticated } = useAuth();
+  const [ridesUsed, setRidesUsed] = useState(0);
+  const [isPremium, setIsPremium] = useState(false);
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [displayName, setDisplayName] = useState('');
   const [editModal, setEditModal] = useState(false);
-  const [feedbackModal, setFeedbackModal] = useState(false);
-  const [editForm, setEditForm] = useState({ name: '', phone: '', bio: '' });
-  const [feedbackForm, setFeedbackForm] = useState({ rating: 5, category: FEEDBACK_CATEGORIES[0], message: '' });
-  const [feedbackSent, setFeedbackSent] = useState(false);
+  const [editName, setEditName] = useState('');
 
-  const openEdit = () => {
-    setEditForm({ name: user?.name ?? '', phone: user?.phone ?? '', bio: user?.bio ?? '' });
-    setEditModal(true);
-  };
+  useEffect(() => {
+    if (user) {
+      loadProfile();
+    }
+  }, [user]);
 
-  const saveEdit = async () => {
+  const loadProfile = async () => {
     if (!user) return;
-    await updateUser({ ...user, name: editForm.name, phone: editForm.phone, bio: editForm.bio });
-    setEditModal(false);
-    if (Platform.OS !== 'web') {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    try {
+      const { data: counter } = await supabase
+        .from('ride_counters')
+        .select('*')
+        .eq('user_id', user.id)
+        .single();
+
+      if (counter) {
+        setRidesUsed(counter.rides_used ?? 0);
+        setIsPremium(counter.is_premium ?? false);
+      }
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('display_name')
+        .eq('id', user.id)
+        .single();
+
+      if (profile?.display_name) {
+        setDisplayName(profile.display_name);
+      } else {
+        setDisplayName(user.email?.split('@')[0] ?? 'User');
+      }
+
+      // Check premium via Adapty
+      const adaptyProfile = await adapty.getProfile();
+      const active = adaptyProfile?.accessLevels?.['premium']?.isActive ?? false;
+      setIsPremium(active);
+    } catch {
+      setDisplayName(user?.email?.split('@')[0] ?? 'User');
     }
   };
 
-  const submitFeedback = async () => {
-    if (!feedbackForm.message.trim()) return;
-    const fb: Feedback = {
-      id: `fb_${Date.now()}`,
-      rating: feedbackForm.rating,
-      category: feedbackForm.category,
-      message: feedbackForm.message,
-      timestamp: new Date().toISOString(),
-    };
-    await saveFeedback(fb);
-    setFeedbackSent(true);
-    if (Platform.OS !== 'web') {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  const handleSaveName = async () => {
+    if (!user) return;
+    try {
+      await supabase
+        .from('profiles')
+        .upsert({ id: user.id, display_name: editName }, { onConflict: 'id' });
+      setDisplayName(editName);
+      setEditModal(false);
+      if (Platform.OS !== 'web') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } catch {
+      Alert.alert('Error', 'Could not save profile');
     }
-    setTimeout(() => {
-      setFeedbackModal(false);
-      setFeedbackSent(false);
-      setFeedbackForm({ rating: 5, category: FEEDBACK_CATEGORIES[0], message: '' });
-    }, 2000);
   };
 
-  if (!user) return null;
+  const handleSignOut = async () => {
+    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: async () => {
+          await signOut();
+        },
+      },
+    ]);
+  };
+
+  const freeRidesLeft = Math.max(0, 10 - ridesUsed);
+  const freePercentage = Math.min(100, (ridesUsed / 10) * 100);
+  const userInitial = displayName?.[0]?.toUpperCase() ?? '?';
+  const avatarColors = ['#0066FF', '#00D4AA', '#FF6B6B', '#FFB820', '#9B59B6'];
+  const avatarColor = avatarColors[(displayName?.charCodeAt(0) ?? 0) % avatarColors.length];
 
   return (
-    <View style={styles.container}>
+    <View style={styles.root}>
       <StatusBar barStyle="dark-content" />
+      <CartesianBackground />
 
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Text style={styles.headerTitle}>Profile</Text>
-        <TouchableOpacity style={styles.editBtn} onPress={openEdit}>
-          <Ionicons name="create-outline" size={18} color={Colors.primary} />
-          <Text style={styles.editBtnText}>Edit</Text>
-        </TouchableOpacity>
-      </View>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 80 }]}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.headerLabel}>USER_PROFILE</Text>
+            <Text style={styles.headerCoord}>// {user?.email ?? 'guest'}</Text>
+          </View>
+          <TouchableOpacity style={styles.editBtn} onPress={() => {
+            setEditName(displayName);
+            setEditModal(true);
+          }}>
+            <Ionicons name="create-outline" size={16} color={Colors.primary} />
+          </TouchableOpacity>
+        </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         {/* Profile Card */}
         <View style={styles.profileCard}>
           <View style={styles.profileTop}>
-            <View style={[styles.avatar, { backgroundColor: user.avatarColor }]}>
-              <Text style={styles.avatarText}>{user.name.charAt(0)}</Text>
+            <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
+              <Text style={styles.avatarText}>{userInitial}</Text>
             </View>
             <View style={styles.profileInfo}>
-              <Text style={styles.name}>{user.name}</Text>
-              <View style={styles.ratingRow}>
-                <Ionicons name="star" size={14} color="#F59E0B" />
-                <Text style={styles.rating}>{user.rating.toFixed(1)}</Text>
-                <Text style={styles.ratingCount}>· Verified Rider</Text>
+              <Text style={styles.displayName}>{displayName.toUpperCase()}</Text>
+              <Text style={styles.emailText}>{user?.email}</Text>
+              <View style={styles.statusRow}>
+                {isPremium ? (
+                  <View style={[styles.badge, { backgroundColor: Colors.accentLight }]}>
+                    <Ionicons name="flash" size={10} color={Colors.accent} />
+                    <Text style={[styles.badgeText, { color: Colors.accent }]}>PREMIUM</Text>
+                  </View>
+                ) : (
+                  <View style={[styles.badge, { backgroundColor: Colors.primaryLight }]}>
+                    <Text style={[styles.badgeText, { color: Colors.primary }]}>FREE_TIER</Text>
+                  </View>
+                )}
               </View>
-              <Text style={styles.joinDate}>
-                Member since {new Date(user.joinedDate).toLocaleDateString('en', { month: 'long', year: 'numeric' })}
+            </View>
+          </View>
+        </View>
+
+        {/* Ride Counter */}
+        <View style={styles.counterCard}>
+          <View style={styles.counterHeader}>
+            <Text style={styles.counterLabel}>RIDE_COUNTER</Text>
+            <Text style={styles.counterValue}>
+              {isPremium ? '∞' : `${ridesUsed}/10`}
+            </Text>
+          </View>
+          {!isPremium && (
+            <>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${freePercentage}%` }]} />
+              </View>
+              <Text style={styles.counterSubtext}>
+                {freeRidesLeft > 0
+                  ? `${freeRidesLeft} free fare-splits remaining`
+                  : 'Free rides exhausted — upgrade to continue'}
               </Text>
-            </View>
+            </>
+          )}
+          {isPremium && (
+            <Text style={styles.counterSubtext}>Unlimited fare-splits active</Text>
+          )}
+        </View>
+
+        {/* Stats Grid */}
+        <View style={styles.statsGrid}>
+          <View style={styles.statBox}>
+            <Text style={styles.statValue}>{ridesUsed}</Text>
+            <Text style={styles.statLabel}>TOTAL_RIDES</Text>
           </View>
-          {user.bio ? (
-            <Text style={styles.bio}>&quot;{user.bio}&quot;</Text>
-          ) : null}
-          <View style={styles.contactRow}>
-            <Ionicons name="mail-outline" size={14} color={Colors.body} />
-            <Text style={styles.contactText}>{user.email}</Text>
+          <View style={styles.statBox}>
+            <Text style={[styles.statValue, { color: Colors.accent }]}>
+              {isPremium ? '∞' : `${freeRidesLeft}`}
+            </Text>
+            <Text style={styles.statLabel}>RIDES_LEFT</Text>
           </View>
-          <View style={styles.contactRow}>
-            <Ionicons name="call-outline" size={14} color={Colors.body} />
-            <Text style={styles.contactText}>{user.phone}</Text>
+          <View style={styles.statBox}>
+            <Text style={[styles.statValue, { color: Colors.primary }]}>
+              {isPremium ? '●' : '○'}
+            </Text>
+            <Text style={styles.statLabel}>PREMIUM</Text>
           </View>
         </View>
 
-        {/* Stats */}
-        <View style={styles.statsRow}>
-          <StatCard icon="car-outline" value={user.ridesGiven} label="Rides Given" color={Colors.primary} />
-          <StatCard icon="people-outline" value={user.ridesTaken} label="Rides Taken" color="#7C3AED" />
-          <StatCard icon="leaf-outline" value={`${user.co2Saved}kg`} label="CO₂ Saved" color={Colors.success} />
-        </View>
-
-        {/* Vehicle */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>My Vehicle</Text>
-            <TouchableOpacity onPress={openEdit}>
-              <Text style={styles.seeAll}>Update</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.vehicleCard}>
-            <View style={styles.vehicleIcon}>
-              <Ionicons name="car-sport" size={28} color={Colors.primary} />
+        {/* Upgrade Section */}
+        {!isPremium && (
+          <TouchableOpacity style={styles.upgradeCard} onPress={() => setShowPaywall(true)}>
+            <View style={styles.upgradeLeft}>
+              <Ionicons name="flash" size={22} color={Colors.accent} />
+              <View>
+                <Text style={styles.upgradeTitle}>UPGRADE_PLAN</Text>
+                <Text style={styles.upgradeSub}>
+                  {isPremium ? 'Unlimited splits active' : 'India: ₹100/mo · Global: $1.99/mo'}
+                </Text>
+              </View>
             </View>
-            <View style={styles.vehicleInfo}>
-              <Text style={styles.vehicleName}>{user.vehicle.year} {user.vehicle.make} {user.vehicle.model}</Text>
-              <Text style={styles.vehicleDetail}>{user.vehicle.color} · {user.vehicle.licensePlate}</Text>
-            </View>
-            <View style={[styles.badge, { backgroundColor: Colors.primaryLight }]}>
-              <Text style={[styles.badgeText, { color: Colors.primary }]}>Active</Text>
-            </View>
-          </View>
-        </View>
+            <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
+          </TouchableOpacity>
+        )}
 
         {/* Quick Actions */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>My Activity</Text>
-          <View style={styles.actionsGrid}>
-            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/my-rides')}>
+        <View style={styles.actionsSection}>
+          <Text style={styles.sectionLabel}>QUICK_ACTIONS</Text>
+          <View style={styles.actionList}>
+            <TouchableOpacity style={styles.actionRow} onPress={() => router.push('/my-rides')}>
               <View style={[styles.actionIcon, { backgroundColor: Colors.primaryLight }]}>
-                <Ionicons name="calendar-outline" size={22} color={Colors.primary} />
+                <Ionicons name="calendar-outline" size={18} color={Colors.primary} />
               </View>
-              <Text style={styles.actionLabel}>My Rides</Text>
-              <Ionicons name="chevron-forward" size={16} color={Colors.placeholder} />
+              <Text style={styles.actionLabel}>MY_RIDES</Text>
+              <Ionicons name="chevron-forward" size={14} color={Colors.muted} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/(tabs)/offer')}>
-              <View style={[styles.actionIcon, { backgroundColor: Colors.successLight }]}>
-                <Ionicons name="add-circle-outline" size={22} color={Colors.success} />
+
+            <TouchableOpacity style={styles.actionRow} onPress={() => router.push('/(tabs)/home')}>
+              <View style={[styles.actionIcon, { backgroundColor: Colors.accentLight }]}>
+                <Ionicons name="radio-outline" size={18} color={Colors.accent} />
               </View>
-              <Text style={styles.actionLabel}>Offer a Ride</Text>
-              <Ionicons name="chevron-forward" size={16} color={Colors.placeholder} />
+              <Text style={styles.actionLabel}>RADAR_VIEW</Text>
+              <Ionicons name="chevron-forward" size={14} color={Colors.muted} />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionCard} onPress={() => router.push('/(tabs)/planner')}>
-              <View style={[styles.actionIcon, { backgroundColor: '#FEE2E2' }]}>
-                <Ionicons name="sparkles-outline" size={22} color="#EF4444" />
+
+            <TouchableOpacity style={styles.actionRow} onPress={() => router.push('/(tabs)/planner')}>
+              <View style={[styles.actionIcon, { backgroundColor: '#EEF' }]}>
+                <Ionicons name="sparkles-outline" size={18} color="#6666FF" />
               </View>
-              <Text style={styles.actionLabel}>AI Planner</Text>
-              <Ionicons name="chevron-forward" size={16} color={Colors.placeholder} />
+              <Text style={styles.actionLabel}>AI_PLANNER</Text>
+              <Ionicons name="chevron-forward" size={14} color={Colors.muted} />
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Community Feedback */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Community</Text>
-          <View style={styles.communityCard}>
-            <View style={styles.communityTop}>
-              <View style={styles.communityIcon}>
-                <Ionicons name="chatbubble-ellipses-outline" size={24} color={Colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.communityTitle}>Share Your Feedback</Text>
-                <Text style={styles.communitySub}>Help us improve Ridepal for everyone</Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              style={styles.feedbackBtn}
-              onPress={() => setFeedbackModal(true)}
-            >
-              <Text style={styles.feedbackBtnText}>Give Feedback</Text>
-              <Ionicons name="arrow-forward" size={16} color={Colors.primary} />
-            </TouchableOpacity>
-          </View>
-        </View>
+        {/* Sign Out */}
+        <TouchableOpacity style={styles.signOutBtn} onPress={handleSignOut}>
+          <Ionicons name="log-out-outline" size={18} color={Colors.error} />
+          <Text style={styles.signOutText}>SIGN_OUT</Text>
+        </TouchableOpacity>
 
-        {/* App Version */}
-        <View style={styles.appVersion}>
-          <Text style={styles.appVersionText}>Ridepal v1.0.0</Text>
-          <View style={[styles.badge, { backgroundColor: Colors.successLight }]}>
-            <Ionicons name="leaf" size={10} color={Colors.success} />
-            <Text style={[styles.badgeText, { color: Colors.success }]}>Carbon Neutral</Text>
-          </View>
-        </View>
+        {/* Version */}
+        <Text style={styles.version}>// ridepal v2.0 · fare-split edition</Text>
       </ScrollView>
 
-      {/* Edit Modal */}
+      {/* Edit Name Modal */}
       <Modal visible={editModal} animationType="slide" transparent presentationStyle="overFullScreen">
         <TouchableOpacity style={styles.modalBackdrop} onPress={() => setEditModal(false)} activeOpacity={1} />
         <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.modalHandle} />
-          <Text style={styles.modalTitle}>Edit Profile</Text>
-
+          <Text style={styles.modalTitle}>EDIT_DISPLAY_NAME</Text>
           <View style={styles.modalField}>
-            <Text style={styles.modalLabel}>Full Name</Text>
+            <Text style={styles.modalLabel}>DISPLAY_NAME</Text>
             <TextInput
               style={styles.modalInput}
-              value={editForm.name}
-              onChangeText={v => setEditForm(p => ({ ...p, name: v }))}
-              placeholder="Your name"
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="your_name"
               placeholderTextColor={Colors.placeholder}
+              autoCapitalize="none"
             />
           </View>
-          <View style={styles.modalField}>
-            <Text style={styles.modalLabel}>Phone</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={editForm.phone}
-              onChangeText={v => setEditForm(p => ({ ...p, phone: v }))}
-              placeholder="+1 (555) 000-0000"
-              placeholderTextColor={Colors.placeholder}
-              keyboardType="phone-pad"
-            />
-          </View>
-          <View style={styles.modalField}>
-            <Text style={styles.modalLabel}>Bio</Text>
-            <TextInput
-              style={[styles.modalInput, styles.modalTextarea]}
-              value={editForm.bio}
-              onChangeText={v => setEditForm(p => ({ ...p, bio: v }))}
-              placeholder="Tell other riders about yourself..."
-              placeholderTextColor={Colors.placeholder}
-              multiline
-              numberOfLines={3}
-            />
-          </View>
-
-          <TouchableOpacity style={styles.saveBtn} onPress={saveEdit}>
-            <Text style={styles.saveBtnText}>Save Changes</Text>
+          <TouchableOpacity style={styles.saveBtn} onPress={handleSaveName}>
+            <Text style={styles.saveBtnText}>SAVE_CHANGES →</Text>
           </TouchableOpacity>
         </View>
       </Modal>
 
-      {/* Feedback Modal */}
-      <Modal visible={feedbackModal} animationType="slide" transparent presentationStyle="overFullScreen">
-        <TouchableOpacity style={styles.modalBackdrop} onPress={() => setFeedbackModal(false)} activeOpacity={1} />
-        <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
-          <View style={styles.modalHandle} />
-          {feedbackSent ? (
-            <View style={styles.feedbackSuccess}>
-              <Ionicons name="checkmark-circle" size={56} color={Colors.success} />
-              <Text style={styles.feedbackSuccessTitle}>Thank you! 🙏</Text>
-              <Text style={styles.feedbackSuccessSub}>Your feedback helps us build a better community.</Text>
-            </View>
-          ) : (
-            <>
-              <Text style={styles.modalTitle}>Share Feedback</Text>
-
-              {/* Star Rating */}
-              <Text style={styles.modalLabel}>Overall Rating</Text>
-              <View style={styles.stars}>
-                {[1, 2, 3, 4, 5].map(s => (
-                  <TouchableOpacity key={s} onPress={() => setFeedbackForm(p => ({ ...p, rating: s }))}>
-                    <Ionicons
-                      name={s <= feedbackForm.rating ? 'star' : 'star-outline'}
-                      size={32}
-                      color={s <= feedbackForm.rating ? '#F59E0B' : Colors.border}
-                    />
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {/* Category */}
-              <Text style={[styles.modalLabel, { marginTop: Spacing.lg }]}>Category</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
-                {FEEDBACK_CATEGORIES.map(c => (
-                  <TouchableOpacity
-                    key={c}
-                    style={[styles.categoryChip, feedbackForm.category === c && styles.categoryChipActive]}
-                    onPress={() => setFeedbackForm(p => ({ ...p, category: c }))}
-                  >
-                    <Text style={[styles.categoryText, feedbackForm.category === c && styles.categoryTextActive]}>{c}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {/* Message */}
-              <View style={[styles.modalField, { marginTop: Spacing.lg }]}>
-                <Text style={styles.modalLabel}>Your Message</Text>
-                <TextInput
-                  style={[styles.modalInput, styles.modalTextarea]}
-                  value={feedbackForm.message}
-                  onChangeText={v => setFeedbackForm(p => ({ ...p, message: v }))}
-                  placeholder="Share your thoughts, ideas, or concerns..."
-                  placeholderTextColor={Colors.placeholder}
-                  multiline
-                  numberOfLines={4}
-                />
-              </View>
-
-              <TouchableOpacity
-                style={[styles.saveBtn, !feedbackForm.message.trim() && styles.saveBtnDisabled]}
-                onPress={submitFeedback}
-                disabled={!feedbackForm.message.trim()}
-              >
-                <Text style={styles.saveBtnText}>Submit Feedback</Text>
-              </TouchableOpacity>
-            </>
-          )}
-        </View>
-      </Modal>
+      {/* Paywall Modal */}
+      <PaywallModal
+        visible={showPaywall}
+        ridesUsed={ridesUsed}
+        isIndia={false}
+        onSuccess={() => {
+          setIsPremium(true);
+          setShowPaywall(false);
+        }}
+        onClose={() => setShowPaywall(false)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  scroll: {
+    paddingHorizontal: 16,
+    gap: 12,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: Spacing.md,
-    backgroundColor: Colors.white,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    paddingVertical: 8,
   },
-  headerTitle: {
-    fontSize: FontSize.xl,
+  headerLabel: {
+    fontFamily: MonoFont,
+    fontSize: FontSize.lg,
     fontWeight: '700',
     color: Colors.heading,
+    letterSpacing: 2,
+  },
+  headerCoord: {
+    fontFamily: MonoFont,
+    fontSize: FontSize.xs,
+    color: Colors.coordText,
+    marginTop: 2,
   },
   editBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    width: 36,
+    height: 36,
+    borderRadius: 8,
     backgroundColor: Colors.primaryLight,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.full,
-  },
-  editBtnText: {
-    fontSize: FontSize.sm,
-    color: Colors.primary,
-    fontWeight: '600',
-  },
-  scroll: {
-    padding: Spacing.xl,
-    gap: Spacing.xl,
-    paddingBottom: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   profileCard: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.xl,
-    padding: Spacing.xl,
-    ...Shadows.elevated,
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 20,
     borderWidth: 1,
     borderColor: Colors.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
   },
   profileTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.lg,
-    marginBottom: Spacing.md,
+    alignItems: 'center',
+    gap: 16,
   },
   avatar: {
     width: 64,
     height: 64,
-    borderRadius: 32,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 2,
+    borderColor: Colors.border,
   },
   avatarText: {
-    fontSize: FontSize.xxl,
-    fontWeight: '800',
+    fontFamily: MonoFont,
+    fontSize: 28,
+    fontWeight: '700',
     color: Colors.white,
   },
   profileInfo: {
     flex: 1,
+    gap: 4,
   },
-  name: {
+  displayName: {
+    fontFamily: MonoFont,
     fontSize: FontSize.xl,
     fontWeight: '700',
     color: Colors.heading,
+    letterSpacing: 2,
   },
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    marginTop: 2,
-  },
-  rating: {
-    fontSize: FontSize.sm,
-    fontWeight: '700',
-    color: Colors.heading,
-  },
-  ratingCount: {
-    fontSize: FontSize.sm,
-    color: Colors.body,
-  },
-  joinDate: {
+  emailText: {
+    fontFamily: MonoFont,
     fontSize: FontSize.xs,
-    color: Colors.placeholder,
+    color: Colors.muted,
+  },
+  statusRow: {
+    flexDirection: 'row',
     marginTop: 4,
-  },
-  bio: {
-    fontSize: FontSize.md,
-    color: Colors.body,
-    fontStyle: 'italic',
-    lineHeight: 22,
-    marginBottom: Spacing.md,
-  },
-  contactRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    marginTop: 6,
-  },
-  contactText: {
-    fontSize: FontSize.sm,
-    color: Colors.body,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-  },
-  section: {
-    gap: Spacing.md,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  sectionTitle: {
-    fontSize: FontSize.lg,
-    fontWeight: '700',
-    color: Colors.heading,
-  },
-  seeAll: {
-    fontSize: FontSize.sm,
-    color: Colors.primary,
-    fontWeight: '600',
-  },
-  vehicleCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    ...Shadows.card,
-    gap: Spacing.md,
-  },
-  vehicleIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: Colors.primaryLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  vehicleInfo: {
-    flex: 1,
-  },
-  vehicleName: {
-    fontSize: FontSize.md,
-    fontWeight: '600',
-    color: Colors.heading,
-  },
-  vehicleDetail: {
-    fontSize: FontSize.sm,
-    color: Colors.body,
-    marginTop: 2,
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.full,
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
   },
   badgeText: {
+    fontFamily: MonoFont,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  counterCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 8,
+  },
+  counterHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  counterLabel: {
+    fontFamily: MonoFont,
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.muted,
+    letterSpacing: 1.5,
+  },
+  counterValue: {
+    fontFamily: MonoFont,
+    fontSize: FontSize.xxl,
+    fontWeight: '700',
+    color: Colors.heading,
+  },
+  progressTrack: {
+    height: 6,
+    backgroundColor: Colors.background,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: Colors.primary,
+    borderRadius: 3,
+  },
+  counterSubtext: {
+    fontFamily: MonoFont,
     fontSize: FontSize.xs,
-    fontWeight: '600',
+    color: Colors.muted,
   },
-  actionsGrid: {
-    gap: Spacing.sm,
+  statsGrid: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  actionCard: {
+  statBox: {
+    flex: 1,
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    padding: 14,
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  statValue: {
+    fontFamily: MonoFont,
+    fontSize: FontSize.xxl,
+    fontWeight: '700',
+    color: Colors.heading,
+  },
+  statLabel: {
+    fontFamily: MonoFont,
+    fontSize: 9,
+    color: Colors.muted,
+    letterSpacing: 1.5,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  upgradeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    ...Shadows.card,
-    gap: Spacing.md,
+    justifyContent: 'space-between',
+    backgroundColor: Colors.accentLight,
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: Colors.accent,
+  },
+  upgradeLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  upgradeTitle: {
+    fontFamily: MonoFont,
+    fontSize: FontSize.md,
+    fontWeight: '700',
+    color: Colors.heading,
+  },
+  upgradeSub: {
+    fontFamily: MonoFont,
+    fontSize: FontSize.xs,
+    color: Colors.muted,
+    marginTop: 2,
+  },
+  actionsSection: {
+    gap: 10,
+  },
+  sectionLabel: {
+    fontFamily: MonoFont,
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.muted,
+    letterSpacing: 2,
+  },
+  actionList: {
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    overflow: 'hidden',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
   },
   actionIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: BorderRadius.md,
+    width: 36,
+    height: 36,
+    borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },
   actionLabel: {
     flex: 1,
-    fontSize: FontSize.md,
+    fontFamily: MonoFont,
+    fontSize: FontSize.sm,
     fontWeight: '600',
     color: Colors.heading,
+    letterSpacing: 0.5,
   },
-  communityCard: {
-    backgroundColor: Colors.white,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.lg,
-    ...Shadows.card,
-    gap: Spacing.md,
-  },
-  communityTop: {
+  signOutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-  },
-  communityIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.primaryLight,
     justifyContent: 'center',
-    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.errorLight,
+    borderRadius: 12,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: Colors.error + '40',
   },
-  communityTitle: {
-    fontSize: FontSize.md,
-    fontWeight: '600',
-    color: Colors.heading,
-  },
-  communitySub: {
+  signOutText: {
+    fontFamily: MonoFont,
     fontSize: FontSize.sm,
-    color: Colors.body,
-    marginTop: 2,
+    fontWeight: '700',
+    color: Colors.error,
+    letterSpacing: 1,
   },
-  feedbackBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    backgroundColor: Colors.primaryLight,
-    borderRadius: BorderRadius.md,
-    paddingVertical: 12,
-  },
-  feedbackBtnText: {
-    fontSize: FontSize.md,
-    fontWeight: '600',
-    color: Colors.primary,
-  },
-  appVersion: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    paddingBottom: Spacing.xl,
-  },
-  appVersionText: {
-    fontSize: FontSize.sm,
-    color: Colors.placeholder,
+  version: {
+    fontFamily: MonoFont,
+    fontSize: FontSize.xs,
+    color: Colors.coordText,
+    textAlign: 'center',
+    paddingBottom: 8,
   },
   // Modals
   modalBackdrop: {
@@ -623,111 +566,70 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.overlay,
   },
   modalSheet: {
-    backgroundColor: Colors.white,
-    borderTopLeftRadius: BorderRadius.xl,
-    borderTopRightRadius: BorderRadius.xl,
-    paddingHorizontal: Spacing.xl,
-    maxHeight: '85%',
+    backgroundColor: Colors.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 24,
+    maxHeight: '60%',
   },
   modalHandle: {
     width: 40,
     height: 4,
     backgroundColor: Colors.border,
-    borderRadius: BorderRadius.full,
+    borderRadius: 2,
     alignSelf: 'center',
-    marginTop: Spacing.md,
-    marginBottom: Spacing.lg,
+    marginTop: 12,
+    marginBottom: 20,
   },
   modalTitle: {
-    fontSize: FontSize.xl,
+    fontFamily: MonoFont,
+    fontSize: FontSize.lg,
     fontWeight: '700',
     color: Colors.heading,
-    marginBottom: Spacing.xl,
+    letterSpacing: 1,
+    marginBottom: 20,
   },
   modalField: {
-    marginBottom: Spacing.lg,
+    marginBottom: 16,
   },
   modalLabel: {
-    fontSize: FontSize.sm,
-    fontWeight: '600',
-    color: Colors.heading,
-    marginBottom: Spacing.sm,
+    fontFamily: MonoFont,
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.muted,
+    letterSpacing: 1.5,
+    marginBottom: 8,
   },
   modalInput: {
-    backgroundColor: Colors.card,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 13,
+    fontFamily: MonoFont,
+    backgroundColor: Colors.background,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     fontSize: FontSize.md,
     color: Colors.heading,
     borderWidth: 1.5,
     borderColor: Colors.border,
   },
-  modalTextarea: {
-    textAlignVertical: 'top',
-    height: 80,
-  },
   saveBtn: {
     backgroundColor: Colors.primary,
-    borderRadius: BorderRadius.lg,
-    paddingVertical: 16,
+    borderRadius: 12,
+    paddingVertical: 14,
     alignItems: 'center',
-    marginTop: Spacing.sm,
-    ...Shadows.button,
-  },
-  saveBtnDisabled: {
-    backgroundColor: Colors.border,
-    shadowOpacity: 0,
-    elevation: 0,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
   },
   saveBtnText: {
-    fontSize: FontSize.lg,
+    fontFamily: MonoFont,
+    fontSize: FontSize.md,
     fontWeight: '700',
     color: Colors.white,
+    letterSpacing: 1,
   },
-  stars: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    marginTop: Spacing.xs,
-  },
-  categoryScroll: {
-    gap: Spacing.sm,
-    paddingVertical: Spacing.xs,
-  },
-  categoryChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  categoryChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  categoryText: {
-    fontSize: FontSize.sm,
-    color: Colors.body,
-    fontWeight: '500',
-  },
-  categoryTextActive: {
-    color: Colors.white,
-  },
-  feedbackSuccess: {
-    alignItems: 'center',
-    paddingVertical: Spacing.xxxl,
-    gap: Spacing.md,
-  },
-  feedbackSuccessTitle: {
-    fontSize: FontSize.xxl,
-    fontWeight: '800',
-    color: Colors.heading,
-  },
-  feedbackSuccessSub: {
-    fontSize: FontSize.md,
-    color: Colors.body,
-    textAlign: 'center',
-    lineHeight: 22,
+  coordText: {
+    color: Colors.coordText,
   },
 });
