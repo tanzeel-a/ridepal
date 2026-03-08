@@ -16,7 +16,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '@fastshot/auth';
-import { Colors, BorderRadius, FontSize, Spacing, Shadows, MonoFont } from '@/constants/theme';
+import { Colors, FontSize, MonoFont } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 import CartesianBackground from '@/components/CartesianBackground';
 import PaywallModal from '@/components/PaywallModal';
@@ -24,7 +24,7 @@ import { adapty } from 'react-native-adapty';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, signOut, isAuthenticated } = useAuth();
+  const { user, signOut } = useAuth();
   const [ridesUsed, setRidesUsed] = useState(0);
   const [isPremium, setIsPremium] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
@@ -121,7 +121,7 @@ export default function ProfileScreen() {
         <View style={styles.header}>
           <View>
             <Text style={styles.headerLabel}>USER_PROFILE</Text>
-            <Text style={styles.headerCoord}>// {user?.email ?? 'guest'}</Text>
+            <Text style={styles.headerCoord}>{'// '}{user?.email ?? 'guest'}</Text>
           </View>
           <TouchableOpacity style={styles.editBtn} onPress={() => {
             setEditName(displayName);
@@ -254,7 +254,7 @@ export default function ProfileScreen() {
         </TouchableOpacity>
 
         {/* Version */}
-        <Text style={styles.version}>// ridepal v2.0 · fare-split edition</Text>
+        <Text style={styles.version}>{'// ridepal v2.0 · fare-split edition'}</Text>
       </ScrollView>
 
       {/* Edit Name Modal */}

@@ -8,16 +8,16 @@ import {
   TextInput,
   Platform,
   Animated,
-  Dimensions,
   Alert,
 } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '@fastshot/auth';
 import { supabase, haversineDistance, isInIndia, type UserBroadcast, type Match } from '@/lib/supabase';
-import { Colors, FontSize, Spacing, BorderRadius, MonoFont } from '@/constants/theme';
+import { Colors, FontSize, MonoFont } from '@/constants/theme';
 import CartesianBackground from '@/components/CartesianBackground';
 import RadarAnimation from '@/components/RadarAnimation';
 import MatchIDModal from '@/components/MatchIDModal';
@@ -39,7 +39,7 @@ const AVATAR_COLORS = ['#0066FF', '#00D4AA', '#FF6B6B', '#FFB820', '#9B59B6', '#
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { user, isAuthenticated } = useAuth();
+  const { user } = useAuth();
   const [destination, setDestination] = useState('');
   const [isBroadcasting, setIsBroadcasting] = useState(false);
   const [nearbyUsers, setNearbyUsers] = useState<UserBroadcast[]>([]);
@@ -48,7 +48,7 @@ export default function HomeScreen() {
   const [showPaywall, setShowPaywall] = useState(false);
   const [ridesUsed, setRidesUsed] = useState(0);
   const [isPremium, setIsPremium] = useState(false);
-  const [coords, setCoords] = useState({ lat: MOCK_LAT, lng: MOCK_LNG });
+  const [coords] = useState({ lat: MOCK_LAT, lng: MOCK_LNG });
   const [aiSuggestion, setAiSuggestion] = useState('');
   const [loadingAI, setLoadingAI] = useState(false);
   const broadcastId = useRef<string | null>(null);
@@ -56,7 +56,6 @@ export default function HomeScreen() {
 
   // Coordinate drift animation (simulate map panning)
   const coordAnimX = useRef(new Animated.Value(0)).current;
-  const coordAnimY = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     // Simulate slow coordinate drift
@@ -606,8 +605,6 @@ function CartesianMapView({
   match: Match | null;
   broadcasting: boolean;
 }) {
-  const WebView = require('react-native-webview').WebView;
-
   const markersJs = nearbyUsers
     .map(
       (u) =>

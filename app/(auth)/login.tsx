@@ -14,7 +14,7 @@ import { Link } from 'expo-router';
 import { useAuth } from '@fastshot/auth';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, FontSize, Spacing, BorderRadius, MonoFont } from '@/constants/theme';
+import { Colors, FontSize, BorderRadius, MonoFont } from '@/constants/theme';
 import CartesianBackground from '@/components/CartesianBackground';
 
 export default function LoginScreen() {
