@@ -2,7 +2,6 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { View, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ProtectedLayout } from '@fastshot/auth';
 import { Colors, MonoFont } from '@/constants/theme';
 
 function TabBarIcon({ name, color, focused, label }: { name: string; color: string; focused: boolean; label: string }) {
@@ -17,8 +16,7 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
 
   return (
-    <ProtectedLayout>
-      <Tabs
+    <Tabs
         screenOptions={{
           headerShown: false,
           tabBarActiveTintColor: Colors.primary,
@@ -91,8 +89,7 @@ export default function TabLayout() {
             ),
           }}
         />
-      </Tabs>
-    </ProtectedLayout>
+    </Tabs>
   );
 }
 

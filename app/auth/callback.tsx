@@ -1,15 +1,23 @@
+import { useState } from 'react';
 import { AuthCallbackPage } from '@fastshot/auth';
 import { supabase } from '@/lib/supabase';
-import { useRouter } from 'expo-router';
+import { Redirect } from 'expo-router';
 
 export default function Callback() {
-  const router = useRouter();
+  const [redirectTo, setRedirectTo] = useState<string | null>(null);
+
+  // Use declarative Redirect instead of router.replace() to avoid
+  // "state.stale" navigation errors when the navigator isn't fully mounted yet.
+  if (redirectTo) {
+    return <Redirect href={redirectTo as any} />;
+  }
+
   return (
     <AuthCallbackPage
       supabaseClient={supabase}
-      onSuccess={() => router.replace('/(tabs)/home')}
+      onSuccess={() => setRedirectTo('/(tabs)/home')}
       onError={(error) =>
-        router.replace(`/(auth)/login?error=${encodeURIComponent(error.message)}`)
+        setRedirectTo(`/(auth)/login?error=${encodeURIComponent(error?.message ?? 'Authentication failed')}`)
       }
       loadingText="Completing sign in..."
     />

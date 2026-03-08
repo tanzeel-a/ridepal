@@ -26,6 +26,10 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <AuthProvider
           supabaseClient={supabase}
+          routes={{
+            login: '/(auth)/login',
+            afterLogin: '/(tabs)/home',
+          }}
         >
           <AdaptyInit />
           <AppProvider>

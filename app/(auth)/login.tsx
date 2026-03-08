@@ -10,7 +10,7 @@ import {
   KeyboardAvoidingView,
   Alert,
 } from 'react-native';
-import { Link } from 'expo-router';
+import { Link, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@fastshot/auth';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,15 +21,59 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const { signInWithGoogle, signInWithApple, signInWithEmail, isLoading, error } = useAuth();
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const { signInWithGoogle, signInWithApple, signInWithEmail, isLoading, error, clearError } = useAuth();
   const insets = useSafeAreaInsets();
+
+  // Capture error message passed via URL (e.g., from auth/callback on OAuth failure)
+  const { error: urlErrorParam } = useLocalSearchParams<{ error?: string }>();
+
+  // Show the most relevant error: local state > auth hook error > URL param
+  const displayError = localError ?? error?.message ?? (urlErrorParam ? decodeURIComponent(urlErrorParam) : null);
+
+  const clearAllErrors = () => {
+    setLocalError(null);
+    clearError();
+  };
+
+  const handleGoogleLogin = async () => {
+    clearAllErrors();
+    try {
+      await signInWithGoogle();
+    } catch (e: any) {
+      // User cancelled or network error — show friendly message
+      const msg: string = e?.message ?? '';
+      if (!msg.toLowerCase().includes('cancel')) {
+        setLocalError(msg || 'Google sign-in failed. Please try again.');
+      }
+      // If cancelled, stay silent — user chose to dismiss
+    }
+  };
+
+  const handleAppleLogin = async () => {
+    clearAllErrors();
+    try {
+      await signInWithApple();
+    } catch (e: any) {
+      const msg: string = e?.message ?? '';
+      if (!msg.toLowerCase().includes('cancel')) {
+        setLocalError(msg || 'Apple sign-in failed. Please try again.');
+      }
+    }
+  };
 
   const handleEmailLogin = async () => {
     if (!email || !password) {
       Alert.alert('Error', 'Please enter email and password');
       return;
     }
-    await signInWithEmail(email, password);
+    clearAllErrors();
+    try {
+      await signInWithEmail(email, password);
+    } catch (e: any) {
+      setLocalError(e?.message || 'Sign-in failed. Please check your credentials.');
+    }
   };
 
   return (
@@ -59,13 +103,23 @@ export default function LoginScreen() {
             <Text style={styles.coordLabel}>{`{ auth: 'required' }`}</Text>
 
             {/* Social */}
-            <TouchableOpacity style={styles.socialBtn} onPress={signInWithGoogle} disabled={isLoading}>
+            <TouchableOpacity
+              style={styles.socialBtn}
+              onPress={handleGoogleLogin}
+              disabled={isLoading}
+              activeOpacity={0.8}
+            >
               <Ionicons name="logo-google" size={20} color={Colors.heading} />
               <Text style={styles.socialText}>Continue with Google</Text>
             </TouchableOpacity>
 
             {Platform.OS === 'ios' && (
-              <TouchableOpacity style={[styles.socialBtn, styles.appleBtn]} onPress={signInWithApple} disabled={isLoading}>
+              <TouchableOpacity
+                style={[styles.socialBtn, styles.appleBtn]}
+                onPress={handleAppleLogin}
+                disabled={isLoading}
+                activeOpacity={0.8}
+              >
                 <Ionicons name="logo-apple" size={20} color={Colors.white} />
                 <Text style={[styles.socialText, { color: Colors.white }]}>Continue with Apple</Text>
               </TouchableOpacity>
@@ -87,7 +141,7 @@ export default function LoginScreen() {
                 placeholder="user@domain.com"
                 placeholderTextColor={Colors.placeholder}
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(v) => { setEmail(v); if (localError) setLocalError(null); }}
                 autoCapitalize="none"
                 keyboardType="email-address"
                 autoCorrect={false}
@@ -102,7 +156,7 @@ export default function LoginScreen() {
                 placeholder="••••••••"
                 placeholderTextColor={Colors.placeholder}
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={(v) => { setPassword(v); if (localError) setLocalError(null); }}
                 secureTextEntry={!showPass}
               />
               <TouchableOpacity onPress={() => setShowPass(v => !v)}>
@@ -110,14 +164,23 @@ export default function LoginScreen() {
               </TouchableOpacity>
             </View>
 
-            {error && (
+            {/* Error display — shown for auth errors, URL errors, or local errors */}
+            {displayError ? (
               <View style={styles.errorBox}>
                 <Ionicons name="alert-circle-outline" size={14} color={Colors.error} />
-                <Text style={styles.errorText}>{error.message}</Text>
+                <Text style={styles.errorText}>{displayError}</Text>
+                <TouchableOpacity onPress={clearAllErrors} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Ionicons name="close-circle-outline" size={14} color={Colors.error} />
+                </TouchableOpacity>
               </View>
-            )}
+            ) : null}
 
-            <TouchableOpacity style={styles.signInBtn} onPress={handleEmailLogin} disabled={isLoading} activeOpacity={0.85}>
+            <TouchableOpacity
+              style={[styles.signInBtn, isLoading && styles.signInBtnDisabled]}
+              onPress={handleEmailLogin}
+              disabled={isLoading}
+              activeOpacity={0.85}
+            >
               <Text style={styles.signInText}>{isLoading ? 'LOADING...' : 'SIGN_IN →'}</Text>
             </TouchableOpacity>
 
@@ -280,6 +343,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 12,
     elevation: 5,
+  },
+  signInBtnDisabled: {
+    opacity: 0.6,
+    shadowOpacity: 0.1,
   },
   signInText: {
     fontFamily: MonoFont,
