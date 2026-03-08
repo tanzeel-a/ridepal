@@ -25,8 +25,6 @@ import PaywallModal from '@/components/PaywallModal';
 import { generateText } from '@fastshot/ai';
 import { adapty } from 'react-native-adapty';
 
-const { width: W } = Dimensions.get('window');
-
 // Mock GPS (NYC area – in real app use expo-location)
 const MOCK_LAT = 40.7282;
 const MOCK_LNG = -73.9942;

@@ -131,7 +131,7 @@ export default function PaywallModal({
           <View style={styles.bannerRow}>
             <Ionicons name="flash" size={14} color={Colors.warning} />
             <Text style={styles.bannerText}>
-              You've used all 10 free fare-splits. Upgrade to continue matching!
+              {'You\'ve used all 10 free fare-splits. Upgrade to continue matching!'}
             </Text>
           </View>
 
