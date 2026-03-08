@@ -66,4 +66,28 @@ config.server = {
 
 
 
+// --- WEB POLYFILLS START ---
+const fs = require('fs');
+
+const WEB_POLYFILLS = {
+  'react-native-maps': 'react-native-maps',
+  '@react-native-community/datetimepicker': 'react-native-community-datetimepicker',
+  'expo-haptics': 'expo-haptics',
+  'react-native-webview': 'react-native-webview',
+  'expo-camera': 'expo-camera',
+  'expo-file-system': 'expo-file-system',
+};
+
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (platform === 'web' && WEB_POLYFILLS[moduleName]) {
+    const polyfillDir = WEB_POLYFILLS[moduleName];
+    const polyfillPath = path.resolve(__dirname, 'polyfills', polyfillDir, 'index.tsx');
+    if (fs.existsSync(polyfillPath)) {
+      return { filePath: polyfillPath, type: 'sourceFile' };
+    }
+  }
+  return context.resolveRequest(context, moduleName, platform);
+};
+// --- WEB POLYFILLS END ---
+
 module.exports = config;
